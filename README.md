@@ -10,7 +10,11 @@ It stays in real time: a background thread always hands YOLO the newest camera f
 
 Open **https://sylvia-w-ang.github.io/yolo-object-detection-camera/**, press **Start camera** and allow camera access. It runs the same YOLO11 model inside your browser, on a computer or a phone. Your video never leaves your device. The website's files are in [`docs/`](docs/).
 
-On a computer whose browser supports WebGPU (recent Chrome or Edge), it uses the graphics card. Otherwise it uses the processor. If it feels slow, set **Speed** to **Fastest**.
+On a computer whose browser supports WebGPU (recent Chrome or Edge), it uses the graphics card. Otherwise it uses the processor.
+
+- **Model:** Fast (YOLO11n), Better (YOLO11s, the default) or Best (YOLO11m). Larger models tell similar objects apart much better, such as a phone and a laptop, but are slower and take longer to download.
+- **Speed:** if it feels slow, choose **Fastest**. It works on a smaller copy of the picture, which can miss small objects.
+- Each object gets one label, and that label settles over a few frames instead of flickering between look-alikes.
 
 ## Python version
 
@@ -36,7 +40,7 @@ Options:
 
 | Option | What it does |
 | --- | --- |
-| `--model yolo11s.pt` | Use a larger model (`n`, `s`, `m`, `l`, `x`). Larger is more accurate but slower. Default: `yolo11n.pt` |
+| `--model yolo11m.pt` | Choose the model (`n`, `s`, `m`, `l`, `x`). Larger is more accurate but slower. Default: `yolo11s.pt` |
 | `--camera 1` | Use a different camera |
 | `--source video.mp4` | Run on a video file instead of the camera |
 | `--imgsz 320` | Smaller detection size: faster on slow computers, but it misses more small objects. Default: 640 |

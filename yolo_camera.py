@@ -13,8 +13,8 @@ Real-time design:
     when available, and warms the model up before the first frame.
 
 Usage:
-    python yolo_camera.py                     # default webcam, nano model
-    python yolo_camera.py --model yolo11s.pt  # bigger = more accurate, slower
+    python yolo_camera.py                     # default webcam, small model
+    python yolo_camera.py --model yolo11m.pt  # bigger = more accurate, slower
     python yolo_camera.py --camera 1          # use a second camera
     python yolo_camera.py --source video.mp4  # run on a video file instead
     python yolo_camera.py --imgsz 320         # faster on slow computers
@@ -39,7 +39,7 @@ from ultralytics import YOLO
 
 def parse_args():
     p = argparse.ArgumentParser(description="Real-time YOLO object detection")
-    p.add_argument("--model", default="yolo11n.pt",
+    p.add_argument("--model", default="yolo11s.pt",
                    help="YOLO weights: yolo11n/s/m/l/x.pt (downloaded automatically)")
     p.add_argument("--camera", type=int, default=0, help="webcam index")
     p.add_argument("--source", default=None, help="video file or stream URL (overrides --camera)")
@@ -178,7 +178,7 @@ def main():
 
             t0 = time.time()
             results = model(frame, conf=conf, imgsz=args.imgsz, device=device,
-                            half=half, verbose=False)[0]
+                            half=half, agnostic_nms=True, verbose=False)[0]  # one label per object
             infer_ms = (time.time() - t0) * 1000
 
             annotated = results.plot()

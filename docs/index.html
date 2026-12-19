@@ -78,10 +78,16 @@ footer a{color:var(--ink)}
     <div class="card">
       <label for="conf">Minimum confidence: <span id="confv">35%</span></label>
       <input type="range" id="conf" min="5" max="95" step="5" value="35">
-      <label for="size" style="margin-top:10px">Speed</label>
+      <label for="model" style="margin-top:10px">Model</label>
+      <select id="model" aria-label="Model" style="width:100%;margin-bottom:10px">
+        <option value="yolo11n">Fast (11 MB)</option>
+        <option value="yolo11s" selected>Better (38 MB)</option>
+        <option value="yolo11m">Best, needs a fast computer (81 MB)</option>
+      </select>
+      <label for="size">Speed</label>
       <select id="size" aria-label="Speed" style="width:100%;margin-bottom:10px">
         <option value="320">Fastest: may miss small objects</option>
-        <option value="416">Balanced</option>
+        <option value="480">Balanced</option>
         <option value="640">Most accurate: slower</option>
       </select>
       <label for="cam">Camera</label>
@@ -89,17 +95,21 @@ footer a{color:var(--ink)}
         <select id="cam" aria-label="Camera"><option value="">Default camera</option></select>
         <button id="pause" disabled>Pause</button>
       </div>
-      <p style="color:var(--dim);font-size:13px;margin:10px 0 0">Running on: <span id="backend">–</span></p>
+      <p style="color:var(--dim);font-size:13px;margin:10px 0 0">Running on: <span id="backend">–</span> <span id="mstatus"></span></p>
     </div>
   </aside>
 </main>
-<footer>Model: YOLO11n (80 everyday object types) via ONNX Runtime Web. <a href="https://github.com/Sylvia-w-ang/yolo-object-detection-camera">Source and Python version</a></footer>
+<footer>
+  <details style="margin-bottom:10px"><summary style="cursor:pointer;color:var(--ink)">The 80 kinds of object it knows</summary><p id="known"></p>
+  <p>Anything else (AirPods, for example) is either missed or called the closest of these.</p></details>
+  Models: YOLO11 n, s and m via ONNX Runtime Web. <a href="https://github.com/Sylvia-w-ang/yolo-object-detection-camera">Source and Python version</a></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
 <script>
 {
 const NAMES = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light","fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear","zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball","kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork","knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake","chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"];
-const NC = NAMES.length, IOU = 0.45;
+const NC = NAMES.length, IOU = 0.6;
+document.getElementById("known").textContent = NAMES.join(", ") + ".";
 let SIZE = 640;
 const color = i => `hsl(${(i * 137.5) % 360} 90% 60%)`;
 const $ = id => document.getElementById(id);
@@ -110,13 +120,16 @@ let input;
 // The model accepts any size that is a multiple of 32: smaller is faster
 function setSize(n) { SIZE = n; prep.width = prep.height = n; input = new Float32Array(3 * n * n); $("size").value = String(n); }
 $("size").onchange = e => setSize(+e.target.value);
-let session, stream, running = false, busy = false, conf = 0.35, fps = 0, last = 0;
+let session, ep, stream, running = false, busy = false, conf = 0.35, fps = 0, last = 0, tracks = [];
 
 $("conf").oninput = e => { conf = e.target.value / 100; $("confv").textContent = e.target.value + "%"; };
 
 // ---- model download with progress, then session ----
-async function loadModel() {
-  const res = await fetch("yolo11n.onnx");
+async function loadModel(name) {
+  const first = !session;
+  const say = t => { if (first) $("status").textContent = t; else $("mstatus").textContent = t ? "· " + t : ""; };
+  $("model").disabled = true;
+  const res = await fetch(name + ".onnx");
   if (!res.ok) throw new Error("Could not download the model (" + res.status + ")");
   const total = +res.headers.get("Content-Length") || 0, reader = res.body.getReader(), parts = [];
   let got = 0;
@@ -125,29 +138,35 @@ async function loadModel() {
     if (done) break;
     parts.push(value); got += value.length;
     $("bar").firstChild.style.width = total ? (100 * got / total) + "%" : "60%";
-    $("status").textContent = `Downloading the detection model: ${(got / 1e6).toFixed(1)}${total ? " of " + (total / 1e6).toFixed(1) : ""} MB`;
+    say(`Downloading the detection model: ${(got / 1e6).toFixed(1)}${total ? " of " + (total / 1e6).toFixed(1) : ""} MB`);
   }
   const buf = new Uint8Array(got); let o = 0;
   for (const p of parts) { buf.set(p, o); o += p.length; }
-  $("status").textContent = "Starting the model…";
+  say("Starting the model…");
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-  const tries = navigator.gpu ? ["webgpu", "wasm"] : ["wasm"];
-  for (const ep of tries) {
+  let next;
+  for (const e of ep ? [ep] : navigator.gpu ? ["webgpu", "wasm"] : ["wasm"]) {
     try {
-      session = await ort.InferenceSession.create(buf, { executionProviders: [ep], graphOptimizationLevel: "all" });
-      $("backend").textContent = ep === "webgpu" ? "graphics card (WebGPU)" : "processor (WebAssembly)";
-      setSize(ep === "webgpu" ? 640 : 416);
+      next = await ort.InferenceSession.create(buf, { executionProviders: [e], graphOptimizationLevel: "all" });
+      if (!ep) { ep = e; setSize(e === "webgpu" ? 640 : 480); }
+      $("backend").textContent = e === "webgpu" ? "graphics card (WebGPU)" : "processor (WebAssembly)";
       break;
-    } catch (e) { console.warn(ep, "failed", e); }
+    } catch (err) { console.warn(e, "failed", err); }
   }
-  if (!session) throw new Error("This browser could not run the model.");
+  if (!next) throw new Error("This browser could not run the model.");
   // warm-up so the first live frame is not slow
-  if (!input) setSize(416);
-  await session.run({ images: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) });
-  $("bar").firstChild.style.width = "100%";
-  $("status").textContent = "Ready";
-  $("start").disabled = false; $("start").textContent = "Start camera";
+  await next.run({ images: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) });
+  const old = session; session = next; tracks = [];
+  old?.release?.();
+  $("model").disabled = false;
+  say("");
+  if (first) {
+    $("bar").firstChild.style.width = "100%";
+    $("status").textContent = "Ready";
+    $("start").disabled = false; $("start").textContent = "Start camera";
+  }
 }
+$("model").onchange = e => loadModel(e.target.value).catch(err => { $("err").textContent = err.message; $("model").disabled = false; });
 
 // ---- camera ----
 async function listCams() {
@@ -183,7 +202,7 @@ $("pause").onclick = () => {
 // ---- detection: always on the newest frame, never a backlog ----
 async function loop() {
   if (!running) return;
-  if (!busy && video.readyState >= 2) {
+  if (!busy && session && video.readyState >= 2) {
     busy = true;
     try { await detect(); } catch (e) { console.error(e); $("err").textContent = e.message; }
     busy = false;
@@ -192,7 +211,7 @@ async function loop() {
 }
 
 async function detect() {
-  const SIZE_ = SIZE, inp = input;  // a speed change mid-frame applies to the next frame
+  const SIZE_ = SIZE, inp = input, sess = session;  // a speed change mid-frame applies to the next frame
   const vw = video.videoWidth, vh = video.videoHeight;
   const s = Math.min(SIZE_ / vw, SIZE_ / vh), nw = Math.round(vw * s), nh = Math.round(vh * s);
   const px = (SIZE_ - nw) / 2, py = (SIZE_ - nh) / 2;
@@ -202,7 +221,7 @@ async function detect() {
   for (let i = 0, j = 0; i < A; i++, j += 4) { inp[i] = d[j] / 255; inp[i + A] = d[j + 1] / 255; inp[i + 2 * A] = d[j + 2] / 255; }
 
   const t0 = performance.now();
-  const out = (await session.run({ images: new ort.Tensor("float32", inp, [1, 3, SIZE_, SIZE_]) })).output0;
+  const out = (await sess.run({ images: new ort.Tensor("float32", inp, [1, 3, SIZE_, SIZE_]) })).output0;
   const ms = performance.now() - t0;
 
   // output0 is [1, 84, N]: 4 box values (cx, cy, w, h) then 80 class scores per candidate
@@ -212,15 +231,17 @@ async function detect() {
     for (let c = 0; c < NC; c++) { const v = o[(4 + c) * N + k]; if (v > best) { best = v; cls = c; } }
     if (best < conf) continue;
     const cx = o[k], cy = o[N + k], w = o[2 * N + k], h = o[3 * N + k];
-    boxes.push({ cls, score: best, x1: (cx - w / 2 - px) / s, y1: (cy - h / 2 - py) / s, x2: (cx + w / 2 - px) / s, y2: (cy + h / 2 - py) / s });
+    boxes.push({ k, cls, score: best, x1: (cx - w / 2 - px) / s, y1: (cy - h / 2 - py) / s, x2: (cx + w / 2 - px) / s, y2: (cy + h / 2 - py) / s });
   }
   const kept = nms(boxes);
+  for (const b of kept) { b.scores = new Float32Array(NC); for (let c = 0; c < NC; c++) b.scores[c] = o[(4 + c) * N + b.k]; }
+  const shown = track(kept);
 
   const now = performance.now();
   fps = fps ? 0.9 * fps + 0.1 * (1000 / (now - last)) : 1000 / (now - last);
   last = now;
-  draw(kept, vw, vh);
-  show(kept, ms);
+  draw(shown, vw, vh);
+  show(shown, ms);
 }
 
 function iou(a, b) {
@@ -230,8 +251,37 @@ function iou(a, b) {
 function nms(boxes) {
   boxes.sort((a, b) => b.score - a.score);
   const keep = [];
-  for (const b of boxes) if (!keep.some(k => k.cls === b.cls && iou(k, b) > IOU)) keep.push(b);
+  // One label per object: overlapping boxes are merged whatever their class,
+  // so a phone can no longer be boxed as both "cell phone" and "laptop".
+  for (const b of boxes) if (!keep.some(k => iou(k, b) > IOU)) keep.push(b);
   return keep.slice(0, 300);
+}
+
+// Follow each object across frames and average its class scores, so its label
+// settles on the most likely class instead of flickering between look-alikes.
+function track(dets) {
+  const used = new Set();
+  for (const d of dets) {
+    let bestT = null, bestI = 0.3;
+    for (const t of tracks) { if (used.has(t)) continue; const v = iou(t, d); if (v > bestI) { bestI = v; bestT = t; } }
+    if (bestT) {
+      for (let c = 0; c < NC; c++) bestT.ema[c] = 0.65 * bestT.ema[c] + 0.35 * d.scores[c];
+      for (const key of ["x1", "y1", "x2", "y2"]) bestT[key] = 0.3 * bestT[key] + 0.7 * d[key];
+      bestT.miss = 0; used.add(bestT);
+    } else {
+      const t = { x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, ema: d.scores.slice(), miss: 0 };
+      tracks.push(t); used.add(t);
+    }
+  }
+  for (const t of tracks) if (!used.has(t)) t.miss++;
+  tracks = tracks.filter(t => t.miss <= 3);
+  const out = [];
+  for (const t of tracks) {
+    if (t.miss) continue;
+    let cls = 0; for (let c = 1; c < NC; c++) if (t.ema[c] > t.ema[cls]) cls = c;
+    if (t.ema[cls] >= conf * 0.8) out.push({ cls, score: t.ema[cls], x1: t.x1, y1: t.y1, x2: t.x2, y2: t.y2 });
+  }
+  return out;
 }
 
 function draw(dets, vw, vh) {
@@ -264,7 +314,7 @@ function show(dets, ms) {
   }
 }
 
-loadModel().catch(e => { $("err").textContent = e.message; $("status").textContent = ""; });
+loadModel($("model").value).catch(e => { $("err").textContent = e.message; $("status").textContent = ""; });
 }
 </script>
 </body>
