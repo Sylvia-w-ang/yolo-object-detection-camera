@@ -1,6 +1,8 @@
 # yolo-object-detection-camera
 
-Live object detection from your webcam using a pretrained YOLO11 model. It draws a labelled box around every object it recognizes and shows a running count of each kind in the corner.
+Real-time object detection from your webcam using a pretrained YOLO11 model. It draws a labelled box around every object it recognizes and shows a running count of each kind in the corner.
+
+It stays in real time: a background thread always hands YOLO the newest camera frame, so the picture never falls behind what is in front of the camera. It also uses an NVIDIA GPU or Apple Silicon automatically when one is available. The corner panel shows the frame rate and how long each detection takes.
 
 ![Sample output](sample_output.jpg)
 
@@ -29,8 +31,9 @@ Options:
 | `--model yolo11s.pt` | Use a larger model (`n`, `s`, `m`, `l`, `x`). Larger is more accurate but slower. Default: `yolo11n.pt` |
 | `--camera 1` | Use a different camera |
 | `--source video.mp4` | Run on a video file instead of the camera |
+| `--imgsz 320` | Smaller detection size: faster on slow computers, but it misses more small objects. Default: 640 |
 | `--conf 0.4` | Confidence threshold, from 0 to 1. Default: 0.35 |
-| `--device 0` / `--device mps` | Run on an NVIDIA GPU or Apple Silicon |
+| `--device 0` / `--device mps` | Choose the hardware yourself. It picks the fastest one automatically by default |
 
 Keys while running:
 
