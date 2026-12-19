@@ -6,11 +6,19 @@ It stays in real time: a background thread always hands YOLO the newest camera f
 
 ![Sample output](sample_output.jpg)
 
+## Website version (no install)
+
+Open **https://sylvia-w-ang.github.io/yolo-object-detection-camera/**, press **Start camera** and allow camera access. It runs the same YOLO11 model inside your browser, on a computer or a phone. Your video never leaves your device. The website's files are in [`docs/`](docs/).
+
+On a computer whose browser supports WebGPU (recent Chrome or Edge), it uses the graphics card. Otherwise it uses the processor. If it feels slow, set **Speed** to **Fastest**.
+
+## Python version
+
 ## What it can spot
 
 The model knows 80 common kinds of object, including people, phones, laptops, cups, bottles, chairs, books, keyboards, backpacks, cars, dogs and cats. The full list is printed when the program starts. Objects outside those 80 are missed or labelled as the closest match.
 
-## Setup
+### Setup
 
 ```bash
 pip install -r requirements.txt
@@ -18,7 +26,7 @@ pip install -r requirements.txt
 
 The model weights (about 5 MB) download automatically the first time you run it.
 
-## Usage
+### Usage
 
 ```bash
 python yolo_camera.py

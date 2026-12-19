@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live object detection</title>
+<meta name="description" content="Real-time object detection from your camera with YOLO11, running entirely in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#06222e;--panel:#0b3140;--ink:#eaf6fa;--dim:#9cc0cc;--accent:#ff2e7e;--line:#1b4a5b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:16px 20px 8px;max-width:1400px;margin:auto}
+h1{font:700 clamp(26px,4vw,40px)/1.05 "Space Grotesk",sans-serif;margin:0}
+header p{margin:0;color:var(--dim)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:8px 20px 24px;max-width:1400px;margin:auto}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#cover{position:relative;z-index:2;text-align:center;padding:24px;max-width:460px}
+#cover p{color:var(--dim);margin:8px 0 18px}
+#bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:14px 0 6px}
+#bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+button,select{font:600 16px Inter,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 16px;cursor:pointer}
+button.go{background:var(--accent);border-color:var(--accent);color:#fff;font-size:18px;padding:0 28px}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+aside{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.stats b{display:block;font:700 28px/1.1 "Space Grotesk",sans-serif}
+.stats span{color:var(--dim);font-size:13px}
+h2{font:600 15px Inter,sans-serif;margin:0 0 10px;color:var(--dim)}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#list li{display:flex;align-items:center;gap:10px}
+#list .dot{width:12px;height:12px;border-radius:3px;flex:none}
+#list .n{margin-left:auto;font:700 18px "Space Grotesk",sans-serif}
+#list .empty{color:var(--dim)}
+label{display:block;color:var(--dim);font-size:14px;margin-bottom:4px}
+input[type=range]{width:100%;accent-color:var(--accent);height:32px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row>*{flex:1 1 auto}
+#err{color:#ffb4c8}
+footer{color:var(--dim);font-size:13px;padding:0 20px 20px;max-width:1400px;margin:auto}
+footer a{color:var(--ink)}
+@media(prefers-reduced-motion:reduce){#bar i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Live object detection</h1>
+  <p>Point your camera at anything. YOLO11 boxes and names it in real time.</p>
+</header>
+<main>
+  <div id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div id="cover">
+      <h2 style="color:var(--ink);font-size:20px">Your camera stays on your device</h2>
+      <p>Detection runs in this browser. No video is uploaded.</p>
+      <button class="go" id="start" disabled>Loading model…</button>
+      <div id="bar"><i></i></div>
+      <div id="status" style="color:var(--dim);font-size:14px">Downloading the detection model</div>
+      <p id="err"></p>
+    </div>
+  </div>
+  <aside>
+    <div class="card stats">
+      <div><b id="fps">–</b><span>frames/s</span></div>
+      <div><b id="ms">–</b><span>ms per detect</span></div>
+      <div><b id="total">0</b><span>objects</span></div>
+    </div>
+    <div class="card">
+      <h2>In view now</h2>
+      <ul id="list"><li class="empty">Nothing yet</li></ul>
+    </div>
+    <div class="card">
+      <label for="conf">Minimum confidence: <span id="confv">35%</span></label>
+      <input type="range" id="conf" min="5" max="95" step="5" value="35">
+      <label for="size" style="margin-top:10px">Speed</label>
+      <select id="size" aria-label="Speed" style="width:100%;margin-bottom:10px">
+        <option value="320">Fastest: may miss small objects</option>
+        <option value="416">Balanced</option>
+        <option value="640">Most accurate: slower</option>
+      </select>
+      <label for="cam">Camera</label>
+      <div class="row">
+        <select id="cam" aria-label="Camera"><option value="">Default camera</option></select>
+        <button id="pause" disabled>Pause</button>
+      </div>
+      <p style="color:var(--dim);font-size:13px;margin:10px 0 0">Running on: <span id="backend">–</span></p>
+    </div>
+  </aside>
+</main>
+<footer>Model: YOLO11n (80 everyday object types) via ONNX Runtime Web. <a href="https://github.com/Sylvia-w-ang/yolo-object-detection-camera">Source and Python version</a></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
+<script>
+{
+const NAMES = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light","fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear","zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball","kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork","knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake","chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"];
+const NC = NAMES.length, IOU = 0.45;
+let SIZE = 640;
+const color = i => `hsl(${(i * 137.5) % 360} 90% 60%)`;
+const $ = id => document.getElementById(id);
+const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
+const prep = document.createElement("canvas");
+const pctx = prep.getContext("2d", { willReadFrequently: true });
+let input;
+// The model accepts any size that is a multiple of 32: smaller is faster
+function setSize(n) { SIZE = n; prep.width = prep.height = n; input = new Float32Array(3 * n * n); $("size").value = String(n); }
+$("size").onchange = e => setSize(+e.target.value);
+let session, stream, running = false, busy = false, conf = 0.35, fps = 0, last = 0;
+
+$("conf").oninput = e => { conf = e.target.value / 100; $("confv").textContent = e.target.value + "%"; };
+
+// ---- model download with progress, then session ----
+async function loadModel() {
+  const res = await fetch("yolo11n.onnx");
+  if (!res.ok) throw new Error("Could not download the model (" + res.status + ")");
+  const total = +res.headers.get("Content-Length") || 0, reader = res.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $("bar").firstChild.style.width = total ? (100 * got / total) + "%" : "60%";
+    $("status").textContent = `Downloading the detection model: ${(got / 1e6).toFixed(1)}${total ? " of " + (total / 1e6).toFixed(1) : ""} MB`;
+  }
+  const buf = new Uint8Array(got); let o = 0;
+  for (const p of parts) { buf.set(p, o); o += p.length; }
+  $("status").textContent = "Starting the model…";
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  const tries = navigator.gpu ? ["webgpu", "wasm"] : ["wasm"];
+  for (const ep of tries) {
+    try {
+      session = await ort.InferenceSession.create(buf, { executionProviders: [ep], graphOptimizationLevel: "all" });
+      $("backend").textContent = ep === "webgpu" ? "graphics card (WebGPU)" : "processor (WebAssembly)";
+      setSize(ep === "webgpu" ? 640 : 416);
+      break;
+    } catch (e) { console.warn(ep, "failed", e); }
+  }
+  if (!session) throw new Error("This browser could not run the model.");
+  // warm-up so the first live frame is not slow
+  if (!input) setSize(416);
+  await session.run({ images: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) });
+  $("bar").firstChild.style.width = "100%";
+  $("status").textContent = "Ready";
+  $("start").disabled = false; $("start").textContent = "Start camera";
+}
+
+// ---- camera ----
+async function listCams() {
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const cur = $("cam").value;
+  $("cam").innerHTML = '<option value="">Default camera</option>';
+  devs.forEach((d, i) => { const op = document.createElement("option"); op.value = d.deviceId; op.textContent = d.label || "Camera " + (i + 1); $("cam").append(op); });
+  $("cam").value = cur;
+}
+async function startCam() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't use the camera here. Open the page over https in Chrome, Edge, Safari or Firefox.");
+  stream?.getTracks().forEach(t => t.stop());
+  const id = $("cam").value;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+    video: id ? { deviceId: { exact: id }, width: { ideal: 1280 }, height: { ideal: 720 } }
+              : { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } });
+  video.srcObject = stream;
+  await video.play();
+  $("stage").style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+  $("cover").hidden = true;
+  $("pause").disabled = false;
+  listCams();
+  if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); }
+}
+$("start").onclick = () => startCam().catch(e => { $("err").textContent = e.name === "NotAllowedError" ? "Camera permission was refused. Allow the camera in your browser's address bar, then press Start again." : e.message; });
+$("cam").onchange = () => { if (stream) startCam().catch(e => $("err").textContent = e.message); };
+$("pause").onclick = () => {
+  running = !running;
+  $("pause").textContent = running ? "Pause" : "Resume";
+  if (running) { video.play(); last = performance.now(); requestAnimationFrame(loop); } else video.pause();
+};
+
+// ---- detection: always on the newest frame, never a backlog ----
+async function loop() {
+  if (!running) return;
+  if (!busy && video.readyState >= 2) {
+    busy = true;
+    try { await detect(); } catch (e) { console.error(e); $("err").textContent = e.message; }
+    busy = false;
+  }
+  requestAnimationFrame(loop);
+}
+
+async function detect() {
+  const SIZE_ = SIZE, inp = input;  // a speed change mid-frame applies to the next frame
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.min(SIZE_ / vw, SIZE_ / vh), nw = Math.round(vw * s), nh = Math.round(vh * s);
+  const px = (SIZE_ - nw) / 2, py = (SIZE_ - nh) / 2;
+  pctx.fillStyle = "rgb(114,114,114)"; pctx.fillRect(0, 0, SIZE_, SIZE_);
+  pctx.drawImage(video, px, py, nw, nh);
+  const d = pctx.getImageData(0, 0, SIZE_, SIZE_).data, A = SIZE_ * SIZE_;
+  for (let i = 0, j = 0; i < A; i++, j += 4) { inp[i] = d[j] / 255; inp[i + A] = d[j + 1] / 255; inp[i + 2 * A] = d[j + 2] / 255; }
+
+  const t0 = performance.now();
+  const out = (await session.run({ images: new ort.Tensor("float32", inp, [1, 3, SIZE_, SIZE_]) })).output0;
+  const ms = performance.now() - t0;
+
+  // output0 is [1, 84, N]: 4 box values (cx, cy, w, h) then 80 class scores per candidate
+  const o = out.data, N = out.dims[2], boxes = [];
+  for (let k = 0; k < N; k++) {
+    let best = 0, cls = -1;
+    for (let c = 0; c < NC; c++) { const v = o[(4 + c) * N + k]; if (v > best) { best = v; cls = c; } }
+    if (best < conf) continue;
+    const cx = o[k], cy = o[N + k], w = o[2 * N + k], h = o[3 * N + k];
+    boxes.push({ cls, score: best, x1: (cx - w / 2 - px) / s, y1: (cy - h / 2 - py) / s, x2: (cx + w / 2 - px) / s, y2: (cy + h / 2 - py) / s });
+  }
+  const kept = nms(boxes);
+
+  const now = performance.now();
+  fps = fps ? 0.9 * fps + 0.1 * (1000 / (now - last)) : 1000 / (now - last);
+  last = now;
+  draw(kept, vw, vh);
+  show(kept, ms);
+}
+
+function iou(a, b) {
+  const w = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)), h = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+  const i = w * h; return i / ((a.x2 - a.x1) * (a.y2 - a.y1) + (b.x2 - b.x1) * (b.y2 - b.y1) - i);
+}
+function nms(boxes) {
+  boxes.sort((a, b) => b.score - a.score);
+  const keep = [];
+  for (const b of boxes) if (!keep.some(k => k.cls === b.cls && iou(k, b) > IOU)) keep.push(b);
+  return keep.slice(0, 300);
+}
+
+function draw(dets, vw, vh) {
+  overlay.width = vw; overlay.height = vh;  // canvas uses video pixels; CSS scales it with the video
+  const lw = Math.max(2, vw / 400), fs = Math.max(14, vw / 55);
+  octx.lineWidth = lw; octx.font = `600 ${fs}px Inter, sans-serif`; octx.textBaseline = "top";
+  for (const d of dets) {
+    const c = color(d.cls), x = Math.max(0, d.x1), y = Math.max(0, d.y1);
+    octx.strokeStyle = c; octx.strokeRect(x, y, d.x2 - d.x1, d.y2 - d.y1);
+    const label = `${NAMES[d.cls]} ${Math.round(d.score * 100)}%`, tw = octx.measureText(label).width + 10;
+    const ly = y > fs + 8 ? y - fs - 8 : y;
+    octx.fillStyle = c; octx.fillRect(x - lw / 2, ly, tw, fs + 8);
+    octx.fillStyle = "#06222e"; octx.fillText(label, x + 5, ly + 4);
+  }
+}
+
+function show(dets, ms) {
+  $("fps").textContent = fps.toFixed(0);
+  $("ms").textContent = ms.toFixed(0);
+  $("total").textContent = dets.length;
+  const counts = new Map();
+  for (const d of dets) counts.set(d.cls, (counts.get(d.cls) || 0) + 1);
+  const rows = [...counts].sort((a, b) => b[1] - a[1]);
+  const list = $("list"); list.replaceChildren();
+  if (!rows.length) { const li = document.createElement("li"); li.className = "empty"; li.textContent = "Nothing detected"; list.append(li); return; }
+  for (const [cls, n] of rows) {
+    const li = document.createElement("li"), dot = document.createElement("span"), name = document.createElement("span"), num = document.createElement("span");
+    dot.className = "dot"; dot.style.background = color(cls); name.textContent = NAMES[cls]; num.className = "n"; num.textContent = n;
+    li.append(dot, name, num); list.append(li);
+  }
+}
+
+loadModel().catch(e => { $("err").textContent = e.message; $("status").textContent = ""; });
+}
+</script>
+</body>
+</html>
