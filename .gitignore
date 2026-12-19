@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+# downloaded YOLO weights
+*.pt
+# screenshots saved with the s key
+detection_*.jpg
+runs/
