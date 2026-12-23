@@ -12,9 +12,11 @@ Open **https://sylvia-w-ang.github.io/yolo-object-detection-camera/**, press **S
 
 On a computer whose browser supports WebGPU (recent Chrome or Edge), it uses the graphics card. Otherwise it uses the processor.
 
+- **On the video:** pause, save a snapshot, mirror, switch camera and full screen. Shortcuts: `Space`, `S`, `M`, `C` and `F`.
+- **Find:** type an object name, or tap it in the list at the bottom of the page, to spotlight just that kind of object.
 - **Model:** Fast (YOLO11n), Better (YOLO11s, the default) or Best (YOLO11m). Larger models tell similar objects apart much better, such as a phone and a laptop, but are slower and take longer to download.
-- **Speed:** if it feels slow, choose **Fastest**. It works on a smaller copy of the picture, which can miss small objects.
-- Each object gets one label, and that label settles over a few frames instead of flickering between look-alikes.
+- **Detail:** if it feels slow, choose **Fastest**. It works on a smaller copy of the picture, which can miss small objects.
+- Each object gets one label. That label settles over a few frames instead of flickering between look-alikes, and boxes glide smoothly between detections.
 
 ## Python version
 

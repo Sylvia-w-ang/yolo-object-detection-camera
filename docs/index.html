@@ -5,140 +5,360 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live object detection</title>
 <meta name="description" content="Real-time object detection from your camera with YOLO11, running entirely in your browser.">
+<meta name="theme-color" content="#071a24">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23071a24'/%3E%3Cpath d='M8 13V8h5M19 8h5v5M24 19v5h-5M13 24H8v-5' stroke='%23ff2e7e' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23dff1f7'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#06222e;--panel:#0b3140;--ink:#eaf6fa;--dim:#9cc0cc;--accent:#ff2e7e;--line:#1b4a5b}
+:root{
+  color-scheme:dark;
+  --bg:#071a24; --bg2:#0a2330; --panel:#0d2a38; --panel2:#11344499;
+  --line:#1d4556; --ink:#e9f5f9; --dim:#93b6c2; --faint:#5f8494;
+  --ice:#dff1f7; --accent:#ff2e7e; --accent2:#ff6aa4; --ok:#3ee6a8;
+  --r:18px; --shadow:0 18px 50px -20px #000a;
+}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:16px 20px 8px;max-width:1400px;margin:auto}
-h1{font:700 clamp(26px,4vw,40px)/1.05 "Space Grotesk",sans-serif;margin:0}
-header p{margin:0;color:var(--dim)}
-main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:8px 20px 24px;max-width:1400px;margin:auto}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
-#stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(1200px 600px at 75% -10%,#123a4d 0,transparent 60%),var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:var(--ice)}
+svg{display:block}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:10px}
+.wrap{max-width:1360px;margin:auto;padding:0 20px}
+
+/* header */
+.top{display:flex;align-items:center;gap:14px;padding-block:18px}
+.logo{width:40px;height:40px;flex:none}
+.brand h1{font:700 clamp(22px,3vw,30px)/1.05 "Space Grotesk",sans-serif;margin:0;letter-spacing:-.01em}
+.brand p{margin:2px 0 0;color:var(--dim);font-size:14px}
+.top .gh{margin-left:auto;display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--dim);font-size:14px;padding:10px 14px;border:1px solid var(--line);border-radius:999px;min-height:44px}
+.top .gh:hover{color:var(--ink);border-color:var(--faint)}
+@media(max-width:560px){.brand p{display:none}.top .gh span{display:none}}
+
+/* layout */
+.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"view panel" "about panel";grid-template-rows:auto 1fr;gap:18px;align-items:start}
+.app>section:first-child{grid-area:view}.app>aside{grid-area:panel}.app>.about{grid-area:about}
+@media(max-width:960px){.app{grid-template-columns:minmax(0,1fr);grid-template-areas:"view" "panel" "about";grid-template-rows:auto}}
+
+/* stage */
+#stage{position:relative;background:#02090d;border-radius:var(--r);overflow:hidden;aspect-ratio:16/9;box-shadow:var(--shadow);border:1px solid var(--line);isolation:isolate}
 #stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-#cover{position:relative;z-index:2;text-align:center;padding:24px;max-width:460px}
-#cover p{color:var(--dim);margin:8px 0 18px}
-#bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:14px 0 6px}
-#bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
-button,select{font:600 16px Inter,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 16px;cursor:pointer}
-button.go{background:var(--accent);border-color:var(--accent);color:#fff;font-size:18px;padding:0 28px}
-button:disabled{opacity:.5;cursor:default}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-aside{display:flex;flex-direction:column;gap:14px}
-.card{background:var(--panel);border-radius:14px;padding:16px}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
-.stats b{display:block;font:700 28px/1.1 "Space Grotesk",sans-serif}
-.stats span{color:var(--dim);font-size:13px}
-h2{font:600 15px Inter,sans-serif;margin:0 0 10px;color:var(--dim)}
-#list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-#list li{display:flex;align-items:center;gap:10px}
-#list .dot{width:12px;height:12px;border-radius:3px;flex:none}
-#list .n{margin-left:auto;font:700 18px "Space Grotesk",sans-serif}
-#list .empty{color:var(--dim)}
-label{display:block;color:var(--dim);font-size:14px;margin-bottom:4px}
-input[type=range]{width:100%;accent-color:var(--accent);height:32px}
-.row{display:flex;flex-wrap:wrap;gap:8px}
-.row>*{flex:1 1 auto}
-#err{color:#ffb4c8}
-footer{color:var(--dim);font-size:13px;padding:0 20px 20px;max-width:1400px;margin:auto}
-footer a{color:var(--ink)}
-@media(prefers-reduced-motion:reduce){#bar i{transition:none}}
+#stage.mirror video{transform:scaleX(-1)}
+#stage:fullscreen{border-radius:0;border:0;aspect-ratio:auto}
+.hud{position:absolute;z-index:3;display:flex;gap:8px;align-items:center;pointer-events:none}
+.hud>*{pointer-events:auto}
+.hud.tl{top:14px;left:14px}
+.hud.tr{top:14px;right:14px}
+.hud.bl{bottom:14px;left:14px;right:14px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:999px;background:#04121acc;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #ffffff1a;font:600 13px Inter,sans-serif;white-space:nowrap}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 var(--accent);animation:pulse 1.6s infinite}
+.live.paused i{background:var(--faint);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 8px #ff2e7e00}100%{box-shadow:0 0 0 0 #ff2e7e00}}
+.tool{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:#04121acc;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #ffffff1a;cursor:pointer;transition:background .15s,transform .15s}
+.tool:hover{background:#0d2a38ee}
+.tool:active{transform:scale(.94)}
+.tool[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
+.tool svg{width:20px;height:20px}
+.hud .tag{height:30px;font-size:12.5px;padding:0 10px}
+.hud .tag b{font-weight:700}
+.hud .tag .sw{width:9px;height:9px;border-radius:3px}
+#stage.idle .hud{display:none}
+@media(max-width:600px){.hud.tl{top:10px;left:10px}#fpsChip{display:none}.hud.bl{display:none}.hud.tr{top:auto;bottom:10px;right:10px;gap:6px}.tool{width:42px;height:42px;border-radius:12px}}
+
+/* intro / loading cover */
+#intro{position:absolute;inset:0;z-index:4;display:grid;place-items:center;padding:24px;text-align:center;
+  background:radial-gradient(600px 300px at 50% 40%,#123a4d 0,transparent 70%),linear-gradient(180deg,#061821,#030d12)}
+#intro[hidden]{display:none}
+.scan{position:relative;width:min(240px,46vw);aspect-ratio:4/3;margin:0 auto 22px}
+.scan svg{width:100%;height:100%}
+.scan .beam{position:absolute;left:8%;right:8%;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);top:15%;animation:beam 2.4s ease-in-out infinite alternate;box-shadow:0 0 18px var(--accent)}
+@keyframes beam{to{top:83%}}
+#intro h2{font:700 clamp(24px,3.4vw,34px)/1.1 "Space Grotesk",sans-serif;margin:0 0 8px}
+#intro p{color:var(--dim);margin:0 auto 22px;max-width:420px}
+.go{display:inline-flex;align-items:center;gap:10px;height:54px;padding:0 28px;border-radius:999px;border:0;background:var(--accent);color:#fff;font:600 17px Inter,sans-serif;cursor:pointer;box-shadow:0 10px 30px -8px #ff2e7e99;transition:transform .15s,box-shadow .15s,opacity .2s}
+.go:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 14px 34px -8px #ff2e7ecc}
+.go:disabled{opacity:.55;cursor:default;box-shadow:none}
+.go svg{width:20px;height:20px}
+.prog{width:min(320px,80%);margin:18px auto 0}
+.prog .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.prog .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .25s}
+.prog small{display:block;color:var(--dim);font-size:13px;margin-top:8px;min-height:20px}
+.priv{display:inline-flex;align-items:center;gap:6px;color:var(--faint);font-size:13px;margin-top:16px}
+.priv svg{width:14px;height:14px}
+
+/* toast */
+#toast{position:absolute;z-index:5;left:50%;bottom:18px;transform:translate(-50%,20px);opacity:0;transition:.25s;display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-radius:16px;background:#04121af0;border:1px solid #ffffff1f;font-size:14px;pointer-events:none;max-width:calc(100% - 28px)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast img{width:64px;height:40px;object-fit:cover;border-radius:10px}
+#toast img[hidden]{display:none}
+#err{display:none;margin:12px 0 0;padding:12px 14px;border-radius:12px;background:#3a0e1f;border:1px solid #7a1f43;color:#ffd0df;font-size:14px}
+#err.on{display:block}
+
+/* panel */
+aside{display:grid;gap:14px}
+.card{background:linear-gradient(180deg,var(--panel),#0b2431);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.card h2{font:600 13px Inter,sans-serif;margin:0 0 12px;color:var(--dim);display:flex;align-items:center;gap:8px}
+.card h2 .n{margin-left:auto;color:var(--ink);font:700 13px "Space Grotesk",sans-serif;background:var(--line);border-radius:999px;padding:2px 9px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;overflow:hidden}
+.stats div{padding:16px 10px;text-align:center}
+.stats div+div{border-left:1px solid var(--line)}
+.stats b{display:block;font:700 30px/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.stats span{display:block;margin-top:6px;color:var(--dim);font-size:12.5px}
+#list{list-style:none;margin:0 -6px 0 0;padding:0 6px 0 0;display:grid;align-content:start;gap:10px;height:232px;overflow-y:auto;scrollbar-width:thin}
+@media(max-width:960px){#list{height:176px}}
+#list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+#list .sw{width:12px;height:12px;border-radius:4px}
+#list .nm{font-weight:600;text-transform:capitalize;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .ct{font:700 16px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+#list .ct small{color:var(--dim);font:500 12px Inter,sans-serif;margin-left:4px}
+#list .meter{grid-column:2/4;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+#list .meter i{display:block;height:100%;border-radius:2px;transition:width .3s}
+#list .empty{display:block;color:var(--faint);font-size:14px}
+
+/* settings */
+.field+.field{margin-top:18px}
+.lab{display:flex;justify-content:space-between;align-items:baseline;color:var(--dim);font-size:13px;margin-bottom:8px}
+.lab output{color:var(--ink);font:700 14px "Space Grotesk",sans-serif}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:#06202b;border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{display:grid;place-items:center;text-align:center;min-height:48px;padding:6px 4px;border-radius:10px;cursor:pointer;font-weight:600;font-size:14px;line-height:1.15;transition:background .15s,color .15s;color:var(--dim)}
+.seg label small{display:block;font-weight:500;font-size:11.5px;color:var(--faint);margin-top:2px}
+.seg input:checked+label{background:var(--ice);color:#071a24}
+.seg input:checked+label small{color:#3b6070}
+.seg input:focus-visible+label{outline:3px solid var(--accent);outline-offset:1px}
+.seg input:disabled+label{opacity:.5;cursor:default}
+input[type=range]{width:100%;height:28px;accent-color:var(--accent);margin:0}
+.sel,.find input{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:#06202b;padding:0 14px;font-size:16px}
+.sel{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2393b6c2' stroke-width='2' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:36px;cursor:pointer}
+.find{position:relative}
+.find svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--faint);pointer-events:none}
+.find input{padding-left:40px;padding-right:44px}
+.find button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;background:none;color:var(--dim);cursor:pointer;border-radius:10px;font-size:20px;line-height:1}
+.find button[hidden]{display:none}
+.note{color:var(--faint);font-size:12.5px;margin:8px 0 0}
+.run{display:flex;align-items:center;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);color:var(--dim);font-size:13px}
+.run i{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.run.on i{background:var(--ok)}
+
+/* about */
+.about{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+@media(max-width:700px){.about{grid-template-columns:minmax(0,1fr)}}
+.about h3{font:600 20px/1.2 "Space Grotesk",sans-serif;margin:10px 0 6px}
+.about p{color:var(--dim);margin:0;font-size:15px}
+.about .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#ff2e7e1f;color:var(--accent)}
+.about .ic svg{width:22px;height:22px}
+.known{margin-top:18px}
+.about .card{padding:18px}
+.about h3{font-size:18px}
+.about p{font-size:14.5px}
+.known summary{cursor:pointer;font:600 16px "Space Grotesk",sans-serif;padding:6px 0;list-style:none;display:flex;align-items:center;gap:10px}
+.known summary::-webkit-details-marker{display:none}
+.known summary::after{content:"+";margin-left:auto;font-size:22px;color:var(--dim)}
+.known[open] summary::after{content:"–"}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chips button{border:1px solid var(--line);background:#06202b;border-radius:999px;padding:6px 12px;font-size:13.5px;cursor:pointer;min-height:36px;text-transform:capitalize}
+.chips button:hover{border-color:var(--accent);color:#fff}
+footer{color:var(--faint);font-size:13px;padding-block:30px 36px;display:flex;flex-wrap:wrap;gap:8px 20px}
+kbd{font:600 12px Inter,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;color:var(--dim)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <h1>Live object detection</h1>
-  <p>Point your camera at anything. YOLO11 boxes and names it in real time.</p>
-</header>
-<main>
-  <div id="stage">
-    <video id="video" playsinline muted></video>
-    <canvas id="overlay"></canvas>
-    <div id="cover">
-      <h2 style="color:var(--ink);font-size:20px">Your camera stays on your device</h2>
-      <p>Detection runs in this browser. No video is uploaded.</p>
-      <button class="go" id="start" disabled>Loading model…</button>
-      <div id="bar"><i></i></div>
-      <div id="status" style="color:var(--dim);font-size:14px">Downloading the detection model</div>
-      <p id="err"></p>
+<div class="wrap">
+  <header class="top">
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#0d2a38" stroke="#1d4556"/><path d="M10 16v-6h6M24 10h6v6M30 24v6h-6M16 30h-6v-6" stroke="#ff2e7e" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="20" cy="20" r="4" fill="#dff1f7"/></svg>
+    <div class="brand">
+      <h1>Live object detection</h1>
+      <p>Point your camera at anything. It boxes and names what it sees, live.</p>
     </div>
-  </div>
-  <aside>
-    <div class="card stats">
-      <div><b id="fps">–</b><span>frames/s</span></div>
-      <div><b id="ms">–</b><span>ms per detect</span></div>
-      <div><b id="total">0</b><span>objects</span></div>
-    </div>
-    <div class="card">
-      <h2>In view now</h2>
-      <ul id="list"><li class="empty">Nothing yet</li></ul>
-    </div>
-    <div class="card">
-      <label for="conf">Minimum confidence: <span id="confv">35%</span></label>
-      <input type="range" id="conf" min="5" max="95" step="5" value="35">
-      <label for="model" style="margin-top:10px">Model</label>
-      <select id="model" aria-label="Model" style="width:100%;margin-bottom:10px">
-        <option value="yolo11n">Fast (11 MB)</option>
-        <option value="yolo11s" selected>Better (38 MB)</option>
-        <option value="yolo11m">Best, needs a fast computer (81 MB)</option>
-      </select>
-      <label for="size">Speed</label>
-      <select id="size" aria-label="Speed" style="width:100%;margin-bottom:10px">
-        <option value="320">Fastest: may miss small objects</option>
-        <option value="480">Balanced</option>
-        <option value="640">Most accurate: slower</option>
-      </select>
-      <label for="cam">Camera</label>
-      <div class="row">
-        <select id="cam" aria-label="Camera"><option value="">Default camera</option></select>
-        <button id="pause" disabled>Pause</button>
+    <a class="gh" href="https://github.com/Sylvia-w-ang/yolo-object-detection-camera"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg><span>Source code</span></a>
+  </header>
+
+  <main class="app">
+    <section>
+      <div id="stage" class="idle">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+
+        <div class="hud tl">
+          <span class="chip live" id="live"><i></i><span id="liveTxt">Live</span></span>
+          <span class="chip" id="fpsChip">– fps</span>
+        </div>
+        <div class="hud tr">
+          <button class="tool" id="pause" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor" id="pauseIc"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
+          <button class="tool" id="snap" title="Save a snapshot (S)" aria-label="Save a snapshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+          <button class="tool" id="mirror" title="Mirror the picture (M)" aria-label="Mirror the picture" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M9 7 3 17h6zM15 7l6 10h-6z"/></svg></button>
+          <button class="tool" id="flip" title="Switch camera (C)" aria-label="Switch camera" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button>
+          <button class="tool" id="full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+        </div>
+        <div class="hud bl" id="tags"></div>
+
+        <div id="intro">
+          <div>
+            <div class="scan" aria-hidden="true">
+              <svg viewBox="0 0 240 180">
+                <path d="M14 46V14h32M194 14h32v32M226 134v32h-32M46 166H14v-32" stroke="#dff1f7" stroke-width="4" fill="none" stroke-linecap="round" opacity=".9"/>
+                <rect x="42" y="58" width="72" height="88" rx="8" fill="none" stroke="#ff2e7e" stroke-width="3"/>
+                <rect x="42" y="40" width="58" height="18" rx="5" fill="#ff2e7e"/>
+                <text x="49" y="53" font-family="Inter,sans-serif" font-size="11" font-weight="700" fill="#fff">cup 94%</text>
+                <rect x="132" y="82" width="70" height="56" rx="8" fill="none" stroke="#3ee6a8" stroke-width="3"/>
+                <rect x="132" y="64" width="74" height="18" rx="5" fill="#3ee6a8"/>
+                <text x="139" y="77" font-family="Inter,sans-serif" font-size="11" font-weight="700" fill="#071a24">laptop 88%</text>
+              </svg>
+              <span class="beam"></span>
+            </div>
+            <h2>See what your camera sees</h2>
+            <p>Over 80 kinds of everyday object, named and counted in real time, right in your browser.</p>
+            <button class="go" id="start" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg><span id="startTxt">Loading model…</span></button>
+            <div class="prog" id="prog"><div class="bar"><i id="barFill"></i></div><small id="status">Getting the detection model ready</small></div>
+            <div class="priv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Your video never leaves this device</div>
+          </div>
+        </div>
+        <div id="toast" role="status" aria-live="polite"><img id="toastImg" alt="" hidden><span id="toastTxt"></span></div>
       </div>
-      <p style="color:var(--dim);font-size:13px;margin:10px 0 0">Running on: <span id="backend">–</span> <span id="mstatus"></span></p>
-    </div>
-  </aside>
-</main>
-<footer>
-  <details style="margin-bottom:10px"><summary style="cursor:pointer;color:var(--ink)">The 80 kinds of object it knows</summary><p id="known"></p>
-  <p>Anything else (AirPods, for example) is either missed or called the closest of these.</p></details>
-  Models: YOLO11 n, s and m via ONNX Runtime Web. <a href="https://github.com/Sylvia-w-ang/yolo-object-detection-camera">Source and Python version</a></footer>
+      <p id="err" role="alert"></p>
+    </section>
+
+    <aside>
+      <div class="card stats">
+        <div><b id="fps">–</b><span>frames / sec</span></div>
+        <div><b id="ms">–</b><span>ms per frame</span></div>
+        <div><b id="total">0</b><span>objects</span></div>
+      </div>
+
+      <div class="card">
+        <h2>In view now <span class="n" id="kinds">0</span></h2>
+        <ul id="list"><li class="empty">Start the camera to see what it finds.</li></ul>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <div class="lab"><label for="find">Find one kind of object</label></div>
+          <div class="find">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+            <input id="find" list="names" placeholder="e.g. cup, laptop, person" autocomplete="off" spellcheck="false">
+            <button id="clearFind" aria-label="Clear" hidden>×</button>
+            <datalist id="names"></datalist>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="lab"><label for="conf">Minimum confidence</label><output id="confv" for="conf">35%</output></div>
+          <input type="range" id="conf" min="5" max="95" step="5" value="35">
+        </div>
+
+        <div class="field">
+          <div class="lab"><span id="modelLab">Model</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="modelLab">
+            <input type="radio" name="model" id="m-n" value="yolo11n"><label for="m-n">Fast<small>11 MB</small></label>
+            <input type="radio" name="model" id="m-s" value="yolo11s" checked><label for="m-s">Better<small>38 MB</small></label>
+            <input type="radio" name="model" id="m-m" value="yolo11m"><label for="m-m">Best<small>81 MB</small></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="lab"><span id="sizeLab">Detail</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="sizeLab">
+            <input type="radio" name="size" id="s-320" value="320"><label for="s-320">Fastest<small>320 px</small></label>
+            <input type="radio" name="size" id="s-480" value="480"><label for="s-480">Balanced<small>480 px</small></label>
+            <input type="radio" name="size" id="s-640" value="640"><label for="s-640">Sharpest<small>640 px</small></label>
+          </div>
+          <p class="note">Smaller is faster but can miss small or distant objects.</p>
+        </div>
+
+        <div class="field">
+          <div class="lab"><label for="cam">Camera</label></div>
+          <select class="sel" id="cam"><option value="">Default camera</option></select>
+        </div>
+
+        <div class="run" id="run"><i></i><span id="backend">Model not loaded yet</span><span id="mstatus"></span></div>
+      </div>
+    </aside>
+    <section class="about">
+      <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.5"/></svg></div>
+        <h3>Real time</h3><p>Every frame goes to YOLO11, a neural network trained to find objects. It always looks at the newest frame, so it never falls behind what is in front of the camera.</p></div>
+      <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+        <h3>Private</h3><p>Everything runs inside your browser. Nothing you film is uploaded anywhere: the model is downloaded once and runs on your own device.</p></div>
+      <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg></div>
+        <h3>Fast where it can be</h3><p>It uses your graphics card when the browser allows it (recent Chrome and Edge), and your processor otherwise. Pick Fast or Fastest if it stutters.</p></div>
+    </section>
+  </main>
+
+
+  <details class="known card">
+    <summary>The 80 kinds of object it knows</summary>
+    <p class="note" style="margin-top:4px">Tap one to find it. Anything else, such as AirPods, is missed or called the closest of these.</p>
+    <div class="chips" id="chips"></div>
+  </details>
+
+  <footer>
+    <span>Shortcuts: <kbd>Space</kbd> pause · <kbd>S</kbd> snapshot · <kbd>M</kbd> mirror · <kbd>C</kbd> camera · <kbd>F</kbd> full screen</span>
+    <span>Models: YOLO11 n, s and m, run with ONNX Runtime Web.</span>
+  </footer>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
 <script>
 {
 const NAMES = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light","fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear","zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball","kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork","knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake","chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"];
 const NC = NAMES.length, IOU = 0.6;
-document.getElementById("known").textContent = NAMES.join(", ") + ".";
-let SIZE = 640;
-const color = i => `hsl(${(i * 137.5) % 360} 90% 60%)`;
+const PALETTE = ["#ff2e7e","#3ee6a8","#ffb020","#4fb3ff","#b78cff","#ff7a45","#2fd4e0","#e6e14a","#ff5cd1","#7dd96b"];
+const color = i => PALETTE[i % PALETTE.length];
 const $ = id => document.getElementById(id);
-const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
+const stage = $("stage"), video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
 const prep = document.createElement("canvas");
 const pctx = prep.getContext("2d", { willReadFrequently: true });
-let input;
-// The model accepts any size that is a multiple of 32: smaller is faster
-function setSize(n) { SIZE = n; prep.width = prep.height = n; input = new Float32Array(3 * n * n); $("size").value = String(n); }
-$("size").onchange = e => setSize(+e.target.value);
-let session, ep, stream, running = false, busy = false, conf = 0.35, fps = 0, last = 0, tracks = [];
+let SIZE = 480, input, session, ep, stream, devices = [];
+let running = false, busy = false, conf = 0.35, fps = 0, lastDet = 0, tracks = [], mirror = false, findCls = -1, lastMs = 0;
 
+// ---- static content ----
+$("names").innerHTML = NAMES.map(n => `<option value="${n}">`).join("");
+$("chips").innerHTML = NAMES.map((n, i) => `<button data-i="${i}">${n}</button>`).join("");
+$("chips").onclick = e => { const b = e.target.closest("button"); if (!b) return; $("find").value = NAMES[+b.dataset.i]; setFind(); $("stage").scrollIntoView({ block: "center" }); };
+
+function showErr(msg) { $("err").textContent = msg; $("err").classList.toggle("on", !!msg); }
+let toastT;
+function toast(msg, img) {
+  $("toastTxt").textContent = msg;
+  $("toastImg").hidden = !img; if (img) $("toastImg").src = img;
+  $("toast").classList.add("show"); clearTimeout(toastT);
+  toastT = setTimeout(() => $("toast").classList.remove("show"), 2600);
+}
+
+// ---- settings ----
+function setSize(n) {
+  SIZE = n; prep.width = prep.height = n; input = new Float32Array(3 * n * n);
+  const r = document.querySelector(`input[name=size][value="${n}"]`); if (r) r.checked = true;
+}
+document.querySelectorAll("input[name=size]").forEach(r => r.onchange = () => setSize(+r.value));
 $("conf").oninput = e => { conf = e.target.value / 100; $("confv").textContent = e.target.value + "%"; };
+function setFind() {
+  const v = $("find").value.trim().toLowerCase();
+  findCls = NAMES.indexOf(v);
+  $("clearFind").hidden = !v;
+}
+$("find").oninput = setFind;
+$("clearFind").onclick = () => { $("find").value = ""; setFind(); $("find").focus(); };
+const modelRadios = [...document.querySelectorAll("input[name=model]")];
+modelRadios.forEach(r => r.onchange = () => loadModel(r.value).catch(err => { showErr(err.message); lockModels(false); }));
+const lockModels = on => modelRadios.forEach(r => r.disabled = on);
 
 // ---- model download with progress, then session ----
 async function loadModel(name) {
   const first = !session;
-  const say = t => { if (first) $("status").textContent = t; else $("mstatus").textContent = t ? "· " + t : ""; };
-  $("model").disabled = true;
+  const say = t => { if (first) $("status").textContent = t; else $("mstatus").textContent = t ? " · " + t : ""; };
+  lockModels(true); showErr("");
   const res = await fetch(name + ".onnx");
-  if (!res.ok) throw new Error("Could not download the model (" + res.status + ")");
+  if (!res.ok) throw new Error("Could not download the model (" + res.status + "). Check your connection and reload.");
   const total = +res.headers.get("Content-Length") || 0, reader = res.body.getReader(), parts = [];
   let got = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     parts.push(value); got += value.length;
-    $("bar").firstChild.style.width = total ? (100 * got / total) + "%" : "60%";
-    say(`Downloading the detection model: ${(got / 1e6).toFixed(1)}${total ? " of " + (total / 1e6).toFixed(1) : ""} MB`);
+    if (first) $("barFill").style.width = total ? (100 * got / total) + "%" : "60%";
+    say(total ? `Downloading model · ${Math.round(100 * got / total)}%` : `Downloading model · ${(got / 1e6).toFixed(1)} MB`);
   }
   const buf = new Uint8Array(got); let o = 0;
   for (const p of parts) { buf.set(p, o); o += p.length; }
@@ -149,80 +369,128 @@ async function loadModel(name) {
     try {
       next = await ort.InferenceSession.create(buf, { executionProviders: [e], graphOptimizationLevel: "all" });
       if (!ep) { ep = e; setSize(e === "webgpu" ? 640 : 480); }
-      $("backend").textContent = e === "webgpu" ? "graphics card (WebGPU)" : "processor (WebAssembly)";
       break;
     } catch (err) { console.warn(e, "failed", err); }
   }
-  if (!next) throw new Error("This browser could not run the model.");
-  // warm-up so the first live frame is not slow
-  await next.run({ images: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) });
+  if (!next) throw new Error("This browser could not run the model. Try a recent Chrome, Edge, Safari or Firefox.");
+  await next.run({ images: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) }); // warm-up
   const old = session; session = next; tracks = [];
   old?.release?.();
-  $("model").disabled = false;
-  say("");
+  lockModels(false); say("");
+  const label = { yolo11n: "Fast", yolo11s: "Better", yolo11m: "Best" }[name];
+  $("backend").textContent = `${label} model on your ${ep === "webgpu" ? "graphics card" : "processor"}`;
+  $("run").classList.add("on");
   if (first) {
-    $("bar").firstChild.style.width = "100%";
-    $("status").textContent = "Ready";
-    $("start").disabled = false; $("start").textContent = "Start camera";
-  }
+    $("barFill").style.width = "100%";
+    $("status").textContent = "Ready when you are";
+    $("start").disabled = false; $("startTxt").textContent = "Start camera";
+  } else toast(`${label} model ready`);
 }
-$("model").onchange = e => loadModel(e.target.value).catch(err => { $("err").textContent = err.message; $("model").disabled = false; });
 
 // ---- camera ----
 async function listCams() {
-  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
-  const cur = $("cam").value;
-  $("cam").innerHTML = '<option value="">Default camera</option>';
-  devs.forEach((d, i) => { const op = document.createElement("option"); op.value = d.deviceId; op.textContent = d.label || "Camera " + (i + 1); $("cam").append(op); });
+  devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const cur = stream?.getVideoTracks()[0]?.getSettings().deviceId || $("cam").value;
+  $("cam").innerHTML = "";
+  devices.forEach((d, i) => { const op = document.createElement("option"); op.value = d.deviceId; op.textContent = d.label || "Camera " + (i + 1); $("cam").append(op); });
+  if (!devices.length) $("cam").innerHTML = '<option value="">Default camera</option>';
   $("cam").value = cur;
+  $("flip").hidden = devices.length < 2;
 }
-async function startCam() {
+async function startCam(id) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't use the camera here. Open the page over https in Chrome, Edge, Safari or Firefox.");
   stream?.getTracks().forEach(t => t.stop());
-  const id = $("cam").value;
   stream = await navigator.mediaDevices.getUserMedia({ audio: false,
     video: id ? { deviceId: { exact: id }, width: { ideal: 1280 }, height: { ideal: 720 } }
               : { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } });
   video.srcObject = stream;
   await video.play();
-  $("stage").style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
-  $("cover").hidden = true;
-  $("pause").disabled = false;
-  listCams();
-  if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); }
+  stage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+  // Mirror front-facing and laptop cameras so moving left moves left on screen
+  setMirror(stream.getVideoTracks()[0].getSettings().facingMode !== "environment");
+  $("intro").hidden = true; stage.classList.remove("idle");
+  tracks = []; showErr("");
+  await listCams();
+  if (!running) setRunning(true);
 }
-$("start").onclick = () => startCam().catch(e => { $("err").textContent = e.name === "NotAllowedError" ? "Camera permission was refused. Allow the camera in your browser's address bar, then press Start again." : e.message; });
-$("cam").onchange = () => { if (stream) startCam().catch(e => $("err").textContent = e.message); };
-$("pause").onclick = () => {
-  running = !running;
-  $("pause").textContent = running ? "Pause" : "Resume";
-  if (running) { video.play(); last = performance.now(); requestAnimationFrame(loop); } else video.pause();
+const camErr = e => showErr(e.name === "NotAllowedError" ? "Camera access was blocked. Click the camera icon in your browser's address bar, allow it, then press Start camera again."
+  : e.name === "NotFoundError" ? "No camera was found. Plug one in, or try another device." : e.message);
+$("start").onclick = () => startCam().catch(camErr);
+$("cam").onchange = () => { if (stream) startCam($("cam").value).catch(camErr); };
+function nextCam() {
+  if (devices.length < 2) return;
+  const cur = stream.getVideoTracks()[0].getSettings().deviceId;
+  const i = devices.findIndex(d => d.deviceId === cur);
+  startCam(devices[(i + 1) % devices.length].deviceId).catch(camErr);
+}
+$("flip").onclick = nextCam;
+
+function setMirror(on) { mirror = on; stage.classList.toggle("mirror", on); $("mirror").setAttribute("aria-pressed", on); }
+$("mirror").onclick = () => setMirror(!mirror);
+
+function setRunning(on) {
+  running = on;
+  $("live").classList.toggle("paused", !on);
+  $("liveTxt").textContent = on ? "Live" : "Paused";
+  $("pause").setAttribute("aria-label", on ? "Pause" : "Resume");
+  $("pauseIc").innerHTML = on ? '<rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/>' : '<path d="M7 4.5v15l13-7.5z"/>';
+  if (on) { video.play(); lastDet = performance.now(); requestAnimationFrame(tick); } else video.pause();
+}
+$("pause").onclick = () => stream && setRunning(!running);
+
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.().catch(() => {});
+
+// ---- snapshot: picture + boxes, saved as a PNG ----
+$("snap").onclick = () => {
+  if (!stream) return;
+  const c = document.createElement("canvas"); c.width = overlay.width; c.height = overlay.height;
+  const x = c.getContext("2d");
+  if (mirror) { x.save(); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(video, 0, 0, c.width, c.height); x.restore(); }
+  else x.drawImage(video, 0, 0, c.width, c.height);
+  x.drawImage(overlay, 0, 0);
+  c.toBlob(b => {
+    const url = URL.createObjectURL(b), a = document.createElement("a");
+    a.href = url; a.download = `detection-${new Date().toLocaleString("sv").replace(/[: ]/g, "-")}.png`; a.click();
+    toast("Snapshot saved", url);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }, "image/png");
 };
 
-// ---- detection: always on the newest frame, never a backlog ----
-async function loop() {
+addEventListener("keydown", e => {
+  if (e.target.closest("input,select,textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === " " && stream) { e.preventDefault(); setRunning(!running); }
+  else if (k === "s") $("snap").click();
+  else if (k === "m") $("mirror").click();
+  else if (k === "c") nextCam();
+  else if (k === "f") $("full").click();
+});
+
+// ---- main loop: detection runs on the newest frame; drawing runs every screen refresh ----
+function tick() {
   if (!running) return;
   if (!busy && session && video.readyState >= 2) {
     busy = true;
-    try { await detect(); } catch (e) { console.error(e); $("err").textContent = e.message; }
-    busy = false;
+    detect().catch(e => { console.error(e); showErr(e.message); }).finally(() => busy = false);
   }
-  requestAnimationFrame(loop);
+  render();
+  requestAnimationFrame(tick);
 }
 
 async function detect() {
-  const SIZE_ = SIZE, inp = input, sess = session;  // a speed change mid-frame applies to the next frame
+  const S = SIZE, inp = input, sess = session;  // a setting change mid-frame applies to the next frame
   const vw = video.videoWidth, vh = video.videoHeight;
-  const s = Math.min(SIZE_ / vw, SIZE_ / vh), nw = Math.round(vw * s), nh = Math.round(vh * s);
-  const px = (SIZE_ - nw) / 2, py = (SIZE_ - nh) / 2;
-  pctx.fillStyle = "rgb(114,114,114)"; pctx.fillRect(0, 0, SIZE_, SIZE_);
+  const s = Math.min(S / vw, S / vh), nw = Math.round(vw * s), nh = Math.round(vh * s);
+  const px = (S - nw) / 2, py = (S - nh) / 2;
+  pctx.fillStyle = "rgb(114,114,114)"; pctx.fillRect(0, 0, S, S);
   pctx.drawImage(video, px, py, nw, nh);
-  const d = pctx.getImageData(0, 0, SIZE_, SIZE_).data, A = SIZE_ * SIZE_;
+  const d = pctx.getImageData(0, 0, S, S).data, A = S * S;
   for (let i = 0, j = 0; i < A; i++, j += 4) { inp[i] = d[j] / 255; inp[i + A] = d[j + 1] / 255; inp[i + 2 * A] = d[j + 2] / 255; }
 
   const t0 = performance.now();
-  const out = (await sess.run({ images: new ort.Tensor("float32", inp, [1, 3, SIZE_, SIZE_]) })).output0;
-  const ms = performance.now() - t0;
+  const out = (await sess.run({ images: new ort.Tensor("float32", inp, [1, 3, S, S]) })).output0;
+  lastMs = performance.now() - t0;
+  if (sess !== session) return;  // model switched while this frame ran
 
   // output0 is [1, 84, N]: 4 box values (cx, cy, w, h) then 80 class scores per candidate
   const o = out.data, N = out.dims[2], boxes = [];
@@ -238,21 +506,19 @@ async function detect() {
   const shown = track(kept);
 
   const now = performance.now();
-  fps = fps ? 0.9 * fps + 0.1 * (1000 / (now - last)) : 1000 / (now - last);
-  last = now;
-  draw(shown, vw, vh);
-  show(shown, ms);
+  fps = fps ? 0.85 * fps + 0.15 * (1000 / (now - lastDet)) : 1000 / (now - lastDet);
+  lastDet = now;
+  show(shown);
 }
 
 function iou(a, b) {
   const w = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)), h = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
   const i = w * h; return i / ((a.x2 - a.x1) * (a.y2 - a.y1) + (b.x2 - b.x1) * (b.y2 - b.y1) - i);
 }
+// One label per object: overlapping boxes are merged whatever their class
 function nms(boxes) {
   boxes.sort((a, b) => b.score - a.score);
   const keep = [];
-  // One label per object: overlapping boxes are merged whatever their class,
-  // so a phone can no longer be boxed as both "cell phone" and "laptop".
   for (const b of boxes) if (!keep.some(k => iou(k, b) > IOU)) keep.push(b);
   return keep.slice(0, 300);
 }
@@ -266,55 +532,123 @@ function track(dets) {
     for (const t of tracks) { if (used.has(t)) continue; const v = iou(t, d); if (v > bestI) { bestI = v; bestT = t; } }
     if (bestT) {
       for (let c = 0; c < NC; c++) bestT.ema[c] = 0.65 * bestT.ema[c] + 0.35 * d.scores[c];
-      for (const key of ["x1", "y1", "x2", "y2"]) bestT[key] = 0.3 * bestT[key] + 0.7 * d[key];
+      for (const key of ["x1", "y1", "x2", "y2"]) bestT[key] = d[key];
       bestT.miss = 0; used.add(bestT);
     } else {
-      const t = { x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, ema: d.scores.slice(), miss: 0 };
+      const t = { x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, ema: d.scores.slice(), miss: 0, a: 0,
+                  dx1: d.x1, dy1: d.y1, dx2: d.x2, dy2: d.y2 };
       tracks.push(t); used.add(t);
     }
   }
   for (const t of tracks) if (!used.has(t)) t.miss++;
-  tracks = tracks.filter(t => t.miss <= 3);
+  tracks = tracks.filter(t => t.miss <= 3 || t.a > 0.02);
   const out = [];
   for (const t of tracks) {
-    if (t.miss) continue;
     let cls = 0; for (let c = 1; c < NC; c++) if (t.ema[c] > t.ema[cls]) cls = c;
-    if (t.ema[cls] >= conf * 0.8) out.push({ cls, score: t.ema[cls], x1: t.x1, y1: t.y1, x2: t.x2, y2: t.y2 });
+    t.cls = cls; t.score = t.ema[cls];
+    t.on = !t.miss && t.score >= conf * 0.8;
+    if (t.on) out.push(t);
   }
   return out;
 }
 
-function draw(dets, vw, vh) {
-  overlay.width = vw; overlay.height = vh;  // canvas uses video pixels; CSS scales it with the video
-  const lw = Math.max(2, vw / 400), fs = Math.max(14, vw / 55);
-  octx.lineWidth = lw; octx.font = `600 ${fs}px Inter, sans-serif`; octx.textBaseline = "top";
-  for (const d of dets) {
-    const c = color(d.cls), x = Math.max(0, d.x1), y = Math.max(0, d.y1);
-    octx.strokeStyle = c; octx.strokeRect(x, y, d.x2 - d.x1, d.y2 - d.y1);
-    const label = `${NAMES[d.cls]} ${Math.round(d.score * 100)}%`, tw = octx.measureText(label).width + 10;
-    const ly = y > fs + 8 ? y - fs - 8 : y;
-    octx.fillStyle = c; octx.fillRect(x - lw / 2, ly, tw, fs + 8);
-    octx.fillStyle = "#06222e"; octx.fillText(label, x + 5, ly + 4);
+// Boxes glide toward their newest position and fade in and out, at screen refresh rate
+function render() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw) return;
+  if (overlay.width !== vw || overlay.height !== vh) { overlay.width = vw; overlay.height = vh; }
+  octx.clearRect(0, 0, vw, vh);
+  const lw = Math.max(2, vw / 420), fs = Math.round(Math.max(13, vw / 60)), r = Math.max(6, vw / 160);
+  octx.font = `600 ${fs}px Inter, system-ui, sans-serif`; octx.textBaseline = "middle";
+  const placed = [];  // label rectangles already drawn, so labels never cover each other
+  for (const t of tracks) {
+    if (t.cls === undefined) continue;
+    for (const k of ["x1", "y1", "x2", "y2"]) t["d" + k] += (t[k] - t["d" + k]) * 0.35;
+    t.a += ((t.on ? 1 : 0) - t.a) * (t.on ? 0.25 : 0.4);  // fade in, and out a little faster
+    const focus = findCls < 0 || t.cls === findCls;
+    const alpha = t.a * (focus ? 1 : 0.18);
+    if (alpha < 0.02) continue;
+    let x1 = Math.max(0, t.dx1), x2 = Math.min(vw, t.dx2);
+    const y1 = Math.max(0, t.dy1), y2 = Math.min(vh, t.dy2);
+    if (mirror) [x1, x2] = [vw - x2, vw - x1];
+    const w = x2 - x1, h = y2 - y1, c = color(t.cls);
+    octx.globalAlpha = alpha;
+    // soft tint + thin outline + bold corners
+    octx.fillStyle = c + "14"; rr(x1, y1, w, h, r); octx.fill();
+    octx.strokeStyle = c + "88"; octx.lineWidth = lw * 0.6; rr(x1, y1, w, h, r); octx.stroke();
+    const L = Math.min(w, h) * 0.22;
+    octx.strokeStyle = c; octx.lineWidth = lw * 1.6; octx.lineCap = "round";
+    octx.beginPath();
+    octx.moveTo(x1, y1 + L); octx.lineTo(x1, y1 + r); octx.arcTo(x1, y1, x1 + r, y1, r); octx.lineTo(x1 + L, y1);
+    octx.moveTo(x2 - L, y1); octx.lineTo(x2 - r, y1); octx.arcTo(x2, y1, x2, y1 + r, r); octx.lineTo(x2, y1 + L);
+    octx.moveTo(x2, y2 - L); octx.lineTo(x2, y2 - r); octx.arcTo(x2, y2, x2 - r, y2, r); octx.lineTo(x2 - L, y2);
+    octx.moveTo(x1 + L, y2); octx.lineTo(x1 + r, y2); octx.arcTo(x1, y2, x1, y2 - r, r); octx.lineTo(x1, y2 - L);
+    octx.stroke();
+    if (!focus || !t.on) continue;  // fading boxes get no label
+    // label pill
+    const name = NAMES[t.cls], pct = Math.round(t.score * 100) + "%";
+    octx.font = `600 ${fs}px Inter, system-ui, sans-serif`;
+    const nwid = octx.measureText(name).width;
+    octx.font = `500 ${fs * 0.85}px Inter, system-ui, sans-serif`;
+    const pwid = octx.measureText(pct).width;
+    const ph = fs * 1.7, pw = nwid + pwid + fs * 1.6;
+    const lx = Math.max(0, Math.min(x1, vw - pw)), gap = lw * 2;
+    // above the box, else inside its top edge, else stepping down until there is room
+    const tries = [y1 - ph - gap, y1 + gap];
+    for (let k = 1; k < 6; k++) tries.push(y1 + gap + k * (ph + 3));
+    const hits = y => placed.some(q => lx < q.x + q.w && lx + pw > q.x && y < q.y + q.h && y + ph > q.y);
+    let ly = tries.find(y => y >= 2 && y + ph <= vh && !hits(y));
+    if (ly === undefined) ly = Math.max(2, y1 - ph - gap);
+    placed.push({ x: lx, y: ly, w: pw, h: ph });
+    octx.fillStyle = c; rr(lx, ly, pw, ph, ph / 2); octx.fill();
+    octx.fillStyle = "#071a24";
+    octx.font = `600 ${fs}px Inter, system-ui, sans-serif`; octx.fillText(name, lx + fs * 0.7, ly + ph / 2 + 1);
+    octx.globalAlpha = alpha * 0.7;
+    octx.font = `500 ${fs * 0.85}px Inter, system-ui, sans-serif`; octx.fillText(pct, lx + fs * 0.9 + nwid, ly + ph / 2 + 1);
   }
+  octx.globalAlpha = 1;
+}
+function rr(x, y, w, h, r) {
+  octx.beginPath();
+  if (octx.roundRect) octx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); else octx.rect(x, y, w, h);
 }
 
-function show(dets, ms) {
+// Side panel and on-video tags
+let lastPanel = 0;
+function show(dets) {
+  const now = performance.now();
+  if (now - lastPanel < 200) return;  // calm the numbers: update five times a second
+  lastPanel = now;
   $("fps").textContent = fps.toFixed(0);
-  $("ms").textContent = ms.toFixed(0);
+  $("fpsChip").textContent = fps.toFixed(0) + " fps";
+  $("ms").textContent = lastMs.toFixed(0);
   $("total").textContent = dets.length;
-  const counts = new Map();
-  for (const d of dets) counts.set(d.cls, (counts.get(d.cls) || 0) + 1);
-  const rows = [...counts].sort((a, b) => b[1] - a[1]);
+  const groups = new Map();
+  for (const d of dets) { const g = groups.get(d.cls) || { n: 0, best: 0 }; g.n++; g.best = Math.max(g.best, d.score); groups.set(d.cls, g); }
+  const rows = [...groups].sort((a, b) => b[1].n - a[1].n || b[1].best - a[1].best);
+  $("kinds").textContent = rows.length;
   const list = $("list"); list.replaceChildren();
-  if (!rows.length) { const li = document.createElement("li"); li.className = "empty"; li.textContent = "Nothing detected"; list.append(li); return; }
-  for (const [cls, n] of rows) {
-    const li = document.createElement("li"), dot = document.createElement("span"), name = document.createElement("span"), num = document.createElement("span");
-    dot.className = "dot"; dot.style.background = color(cls); name.textContent = NAMES[cls]; num.className = "n"; num.textContent = n;
-    li.append(dot, name, num); list.append(li);
+  if (!rows.length) {
+    const li = document.createElement("li"); li.className = "empty"; li.textContent = "Nothing recognised yet. Try lowering the minimum confidence."; list.append(li);
+  }
+  for (const [cls, g] of rows) {
+    const li = document.createElement("li");
+    const sw = el("span", "sw"); sw.style.background = color(cls);
+    const nm = el("span", "nm"); nm.textContent = NAMES[cls];
+    const ct = el("span", "ct"); ct.textContent = "×" + g.n;
+    const sm = el("small"); sm.textContent = Math.round(g.best * 100) + "%"; ct.append(sm);
+    const meter = el("span", "meter"), fill = el("i"); fill.style.width = Math.round(g.best * 100) + "%"; fill.style.background = color(cls); meter.append(fill);
+    li.append(sw, nm, ct, meter); list.append(li);
+  }
+  const tags = $("tags"); tags.replaceChildren();
+  for (const [cls, g] of rows.slice(0, 6)) {
+    const t = el("span", "chip tag"), sw = el("span", "sw"), b = el("b");
+    sw.style.background = color(cls); b.textContent = g.n; t.append(sw, b, document.createTextNode(" " + NAMES[cls])); tags.append(t);
   }
 }
+function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
 
-loadModel($("model").value).catch(e => { $("err").textContent = e.message; $("status").textContent = ""; });
+loadModel(document.querySelector("input[name=model]:checked").value).catch(e => { showErr(e.message); $("status").textContent = ""; });
 }
 </script>
 </body>
